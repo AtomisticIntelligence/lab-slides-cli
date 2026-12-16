@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-CN" data-lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; media-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Topic Title · Atomistic Intelligence Lab</title>
+<script type="application/json" id="report-meta">
+{
+  "schemaVersion": 1,
+  "kind": "page",
+  "visibility": "team",
+  "title": "Topic Title",
+  "date": "2026-12-16",
+  "period": "2026-12-16 to 2026-12-16",
+  "tags": ["Tag1", "Tag2"],
+  "summary": "Replace with one concise sentence summarizing method, result, and next action."
+}
+</script>
+<script>
+  (function () {
+    var lang = "zh";
+    try {
+      var savedLang = localStorage.getItem("ail-lang");
+      if (savedLang === "en" || savedLang === "zh") lang = savedLang;
+    } catch (e) {}
+    var m = /[?&]lang=(en|zh)\b/.exec(location.search);
+    if (m) lang = m[1];
+    document.documentElement.setAttribute("data-lang", lang);
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    try {
+      var savedTheme = localStorage.getItem("lab-portal-theme");
+      if (savedTheme === "dark") document.documentElement.dataset.theme = "dark";
+    } catch (e) {}
+  })();
+</script>
+<style>
+  :root {
+    --paper: #ffffff;
+    --paper-deep: #f7f8fa;
+    --ink: #111827;
+    --ink-soft: #374151;
+    --muted: #6b7280;
+    --line: #e5e7eb;
+    --accent: #816cff;
+    --accent-btn: #6b54f2;
+    --accent-ink: #5b45e6;
+    --accent-soft: #f4f2ff;
+  }
+  :root[data-theme="dark"] {
+    --paper: #111318;
+    --paper-deep: #1b1f2a;
+    --ink: #f3f4f6;
+    --ink-soft: #d1d5db;
+    --muted: #9ca3af;
+    --line: rgba(255, 255, 255, 0.10);
+    --accent: #816cff;
+    --accent-btn: #6b54f2;
+    --accent-ink: #b9adff;
+    --accent-soft: rgba(129, 108, 255, 0.16);
+  }
+  html[data-lang="en"] .l-zh,
+  html[data-lang="zh"] .l-en { display: none !important; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--paper-deep);
+    color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, "PingFang SC", "Noto Sans CJK SC", sans-serif;
+    line-height: 1.65;
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: saturate(160%) blur(12px);
+    border-bottom: 1px solid var(--line);
+  }
+  :root[data-theme="dark"] .topbar { background: rgba(17, 19, 24, 0.94); }
+  .topbar-inner {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    text-decoration: none;
+    color: var(--ink);
+    font-weight: 700;
+    font-size: 14px;
+  }
+  .controls { display: flex; gap: 8px; }
+  .ctrl-btn {
+    padding: 6px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--paper);
+    color: var(--ink-soft);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .ctrl-btn:hover { border-color: var(--accent); color: var(--accent-ink); }
+  main {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 28px 24px 72px;
+  }
+  .hero {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--accent);
+    border-radius: 14px;
+    padding: 26px 28px;
+    margin-bottom: 24px;
+  }
+  .kicker {
+    display: inline-block;
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-ink);
+    font-size: 11.5px;
+    font-weight: 600;
+    margin-bottom: 10px;
+  }
+  h1 {
+    margin: 0 0 8px;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+  }
+  .lede { margin: 0; color: var(--ink-soft); font-size: 15px; }
+  .card {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-bottom: 18px;
+  }
+  .card h2 {
+    margin: 0 0 10px;
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--muted); font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <svg width="24" height="24" viewBox="29.4 1.7 24 24" aria-hidden="true">
+          <circle cx="41.38" cy="13.2" r="4.29" fill="#816cff"/>
+          <circle cx="32.98" cy="13.2" r="2.2" fill="#816cff"/>
+          <circle cx="45.67" cy="20.34" r="2.2" fill="#816cff"/>
+          <circle cx="49.34" cy="10.4" r="2.2" fill="#816cff"/>
+        </svg>
+        <span>Atomistic Intelligence Lab</span>
+      </a>
+      <div class="controls">
+        <button class="ctrl-btn" id="lang-btn" type="button"><span class="l-zh">EN</span><span class="l-en">中文</span></button>
+        <button class="ctrl-btn" id="theme-btn" type="button"><span class="l-zh">深浅</span><span class="l-en">Theme</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <span class="kicker">2026-12-16 · Atomistic Intelligence Lab</span>
+      <h1><span class="l-zh">中文标题</span><span class="l-en">English Title</span></h1>
+      <p class="lede"><span class="l-zh">核心结论一句话概述。</span><span class="l-en">One-sentence key takeaway.</span></p>
+    </section>
+
+    <section class="card">
+      <h2><span class="l-zh">结果与讨论</span><span class="l-en">Results &amp; Discussion</span></h2>
+      <p><span class="l-zh">在此组织实验结论、图表或视频。</span><span class="l-en">Organize experimental results, plots, or videos here.</span></p>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var lb = document.getElementById("lang-btn");
+      var tb = document.getElementById("theme-btn");
+      if (lb) lb.addEventListener("click", function () {
+        var next = document.documentElement.getAttribute("data-lang") === "en" ? "zh" : "en";
+        document.documentElement.setAttribute("data-lang", next);
+        document.documentElement.lang = next === "zh" ? "zh-CN" : "en";
+        try { localStorage.setItem("ail-lang", next); } catch (e) {}
+      });
+      if (tb) tb.addEventListener("click", function () {
+        var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+        document.documentElement.dataset.theme = next;
+        try { localStorage.setItem("lab-portal-theme", next); } catch (e) {}
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+# Atomistic Intelligence Lab · Design Rules (`slides.atomistics.ai`)
+
+## 1. Strict Monochrome + Exact Logo Purple Palette (`#816cff`)
+
+All slides, portals, and agent outputs follow the visual system of `atomistics.ai`:
+
+```css
+:root {
+  --paper: #ffffff;          /* Default page canvas (crisp white paper) */
+  --paper-deep: #f7f8fa;     /* Soft neutral card / section tint */
+  --ink: #111827;            /* Primary headings & ink */
+  --ink-soft: #374151;       /* Body prose */
+  --muted: #6b7280;          /* Secondary captions, metadata, dates */
+  --line: #e5e7eb;           /* Card & table borders */
+  --accent: #816cff;         /* EXACT logo purple (top accent bar, orbital SVG) */
+  --accent-btn: #6b54f2;     /* Primary button fill */
+  --accent-ink: #5b45e6;     /* Accessible text/link shade on white */
+  --accent-soft: #f4f2ff;    /* Soft purple badge & callout fill */
+}
+
+:root[data-theme="dark"] {
+  --paper: #111318;
+  --paper-deep: #1b1f2a;
+  --ink: #f3f4f6;
+  --ink-soft: #d1d5db;
+  --muted: #9ca3af;
+  --line: rgba(255, 255, 255, 0.10);
+  --accent: #816cff;
+  --accent-btn: #6b54f2;
+  --accent-ink: #b9adff;
+  --accent-soft: rgba(129, 108, 255, 0.16);
+}
+```
+
+### Mandatory Discipline
+1. **No extra decorative colors**: Never introduce extra blues, teals, oranges, rainbow borders, or neon glow shadows/gradients in UI chrome.
+2. **Scientific data exception only**: Additional colors are allowed **only when strictly required to encode scientific data** (e.g., multi-series curves, error bars, heatmaps, element legends).
+3. **Always light by default**: Never emit `@media (prefers-color-scheme: dark)` automatic dark overrides. Support manual `data-theme="dark"` via `localStorage['lab-portal-theme']`.
+
+---
+
+## 2. Bilingual Toggle (`ail-lang`)
+
+```css
+html[data-lang="en"] .l-zh,
+html[data-lang="zh"] .l-en { display: none !important; }
+```
+
+- Wrap bilingual prose/headings in `<span class="l-zh">...</span><span class="l-en">...</span>`.
+- Initialize `data-lang` from `localStorage.getItem("ail-lang")` (default `"zh"` unless browser language is English or `?lang=en|zh` is present).
+
+---
+
+## 3. Self-Contained Security & Metadata
+
+- **Zero external CDNs**: No external CSS, JS, Google Fonts, MathJax/KaTeX CDNs, or remote images. Use system sans (`-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif`) + `ui-monospace` and MathML/Unicode equations.
+- **Metadata block in `<head>`**:
+  ```html
+  <script type="application/json" id="report-meta">
+  {
+    "schemaVersion": 1,
+    "kind": "page",
+    "visibility": "team",
+    "title": "Descriptive Title / 中文标题",
+    "date": "2026-12-16",
+    "period": "2026-12-09 to 2026-12-16",
+    "tags": ["MLIP", "Simulation"],
+    "summary": "One concise sentence describing objective, quantitative result, and next step."
+  }
+  </script>
+  ```
+- **CSP Meta**:
+  - Without `/_media/`: `default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; media-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'`
+  - With `/_media/` (`slides-cli prepare` / `slides-cli publish` updates this automatically): `default-src 'none'; img-src 'self' https://slides-media.atomistics.ai data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self' data:; media-src 'self' https://slides-media.atomistics.ai data:; connect-src 'none'; base-uri 'none'; form-action 'none'`
