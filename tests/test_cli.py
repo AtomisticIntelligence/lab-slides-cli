@@ -267,3 +267,56 @@ def test_prepare_extracts_base64_video_and_large_image_losslessly(tmp_path: Path
     assert f'poster="/_media/me/alice/{poster_sha}.png"' in out_text
     assert f'src="/_media/me/alice/{vid_sha}.mp4"' in out_text
     assert "https://slides-media.atomistics.ai" in out_text
+
+
+def test_prepare_hardens_https_iframe_and_updates_csp(tmp_path: Path):
+    html_in = tmp_path / "iframe.html"
+    html_out = tmp_path / "iframe.out.html"
+    html_in.write_text(
+        """<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; media-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Live Demo</title>
+</head>
+<body>
+  <iframe src="https://atomistics.ai/StudyGuide/" sandbox="allow-scripts allow-top-navigation allow-same-origin"></iframe>
+  <iframe src="https://slides.atomistics.ai/"></iframe>
+</body>
+</html>""",
+        encoding="utf-8",
+    )
+
+    cli.prepare_html_document(
+        input_path=html_in,
+        output_path=html_out,
+        scope="public",
+        base_url="https://slides.atomistics.ai",
+        token="tok",
+        client=httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(404))),
+    )
+    out = html_out.read_text(encoding="utf-8")
+    assert "frame-src https:" in out
+    assert cli.REPORT_IFRAME_CSP in out
+    assert "allow-top-navigation" not in out
+    assert 'referrerpolicy="no-referrer"' in out
+    assert 'loading="lazy"' in out
+    assert cli.DEFAULT_IFRAME_SANDBOX in out
+
+    # When HTML also references /_media/, CSP upgrades to MEDIA_V2_IFRAME_CSP
+    html_in_media = tmp_path / "iframe_media.html"
+    html_out_media = tmp_path / "iframe_media.out.html"
+    html_in_media.write_text(
+        out.replace("</body>", f'<video src="/_media/public/{"a" * 64}.mp4"></video></body>'),
+        encoding="utf-8",
+    )
+    cli.prepare_html_document(
+        input_path=html_in_media,
+        output_path=html_out_media,
+        scope="public",
+        base_url="https://slides.atomistics.ai",
+        token="tok",
+        client=httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(404))),
+    )
+    assert cli.MEDIA_V2_IFRAME_CSP in html_out_media.read_text(encoding="utf-8")

@@ -91,6 +91,18 @@ MEDIA_V2_CSP = (
     "font-src 'self' data:; media-src 'self' https://slides-media.atomistics.ai data:; "
     "connect-src 'none'; base-uri 'none'; form-action 'none'"
 )
+REPORT_IFRAME_CSP = (
+    "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+    "font-src data:; media-src data:; frame-src https:; "
+    "connect-src 'none'; base-uri 'none'; form-action 'none'"
+)
+MEDIA_V2_IFRAME_CSP = (
+    "default-src 'none'; img-src 'self' https://slides-media.atomistics.ai data:; "
+    "style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+    "font-src 'self' data:; media-src 'self' https://slides-media.atomistics.ai data:; "
+    "frame-src https:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+)
+DEFAULT_IFRAME_SANDBOX = "allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
 
 
 def default_config_path() -> Path:
@@ -443,11 +455,35 @@ def prepare_html_document(
                 elif isinstance(poster, str) and poster.strip().lower().startswith("data:"):
                     tag["poster"] = resolve_data_uri(poster, force_upload=False)
 
-            # Ensure CSP allows 'self' media/images when /_media/ references are present
-            if uploaded:
+            has_https_iframe = False
+            for tag in soup.find_all("iframe"):
+                src = str(tag.get("src") or "").strip()
+                if not src.lower().startswith("https://"):
+                    continue
+                has_https_iframe = True
+                raw_sandbox = tag.get("sandbox")
+                if raw_sandbox is None:
+                    tag["sandbox"] = DEFAULT_IFRAME_SANDBOX
+                else:
+                    tokens = raw_sandbox if isinstance(raw_sandbox, list) else str(raw_sandbox).split()
+                    filtered = [t for t in tokens if not t.lower().startswith("allow-top-navigation")]
+                    tag["sandbox"] = " ".join(filtered) if filtered else DEFAULT_IFRAME_SANDBOX
+                if str(tag.get("referrerpolicy") or "").strip().lower() != "no-referrer":
+                    tag["referrerpolicy"] = "no-referrer"
+                if not tag.get("loading"):
+                    tag["loading"] = "lazy"
+
+            # Ensure CSP matches media (/_media/) and/or sandboxed https:// iframe needs
+            uses_media = bool(uploaded) or "/_media/" in str(soup)
+            if uploaded or has_https_iframe:
                 csp_meta = soup.find("meta", attrs={"http-equiv": re.compile(r"^Content-Security-Policy$", re.I)})
                 if csp_meta is not None:
-                    csp_meta["content"] = MEDIA_V2_CSP
+                    if uses_media and has_https_iframe:
+                        csp_meta["content"] = MEDIA_V2_IFRAME_CSP
+                    elif uploaded:
+                        csp_meta["content"] = MEDIA_V2_CSP
+                    elif has_https_iframe:
+                        csp_meta["content"] = REPORT_IFRAME_CSP
 
             output_path.parent.mkdir(parents=True, exist_ok=True)
             output_path.write_text(str(soup), encoding="utf-8")

@@ -53,7 +53,7 @@ html[data-lang="zh"] .l-en { display: none !important; }
 
 ## 3. Self-Contained Security & Metadata
 
-- **Zero external CDNs or `<iframe>` embeds**: No external CSS, JS, Google Fonts, MathJax/KaTeX CDNs, `<iframe>` / external embeds, or remote images. Use system sans (`-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif`) + `ui-monospace` and MathML/Unicode equations. Replace live `<iframe>` previews with a static screenshot and a link.
+- **Zero external CDNs or Google Fonts (sandboxed `https://` `<iframe>` allowed)**: No external CSS, JS, Google Fonts, MathJax/KaTeX CDNs, or remote images. Use system sans (`-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif`) + `ui-monospace` and MathML/Unicode equations. Sandboxed `https://` `<iframe>` embeds are allowed for interactive web demos (`sandbox` excluding `allow-top-navigation*`, `referrerpolicy="no-referrer"`, `loading="lazy"`, `frame-src https:` CSP, plus an "Open in new tab" link; fall back to a static screenshot + link if the target site sets `X-Frame-Options` / `frame-ancestors`).
 - **Lossless media separation**: Keep full original video/image quality (never downscale 4K video or compress images by default). `slides-cli prepare` / `slides-cli publish` automatically uploads original videos and large/base64-embedded media (`> 300 KiB`) via OSS presigned PUT to `/_media/<scope>/<sha256>.<ext>`.
 - **Metadata block in `<head>`**:
   ```html
@@ -73,3 +73,4 @@ html[data-lang="zh"] .l-en { display: none !important; }
 - **CSP Meta**:
   - Without `/_media/`: `default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; media-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'`
   - With `/_media/` (`slides-cli prepare` / `slides-cli publish` updates this automatically): `default-src 'none'; img-src 'self' https://slides-media.atomistics.ai data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src 'self' data:; media-src 'self' https://slides-media.atomistics.ai data:; connect-src 'none'; base-uri 'none'; form-action 'none'`
+  - With sandboxed `https://` `<iframe>` (`slides-cli prepare` adds `frame-src https:` automatically when an `https://` `<iframe>` is present): add `frame-src https:` to either CSP above (`default-src 'none'; ... frame-src https:; connect-src 'none'; base-uri 'none'; form-action 'none'`).
