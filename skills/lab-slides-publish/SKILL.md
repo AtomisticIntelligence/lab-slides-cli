@@ -35,7 +35,7 @@ slides-cli whoami
 - For `private` publishing (and media upload): `slides-cli` uses a **periodic Email-OTP signed session** (automatically expires periodically and revokes immediately when a member becomes `alumni` — **no static per-user API tokens needed**).
 - If `slides-cli` is missing: install once on this machine from `AtomisticIntelligence/lab-slides-cli`:
   ```bash
-  gh repo clone AtomisticIntelligence/lab-slides-cli /tmp/lab-slides-cli && /tmp/lab-slides-cli/install.sh
+  curl -fsSL https://raw.githubusercontent.com/AtomisticIntelligence/lab-slides-cli/main/install.sh | bash
   ```
 - If `slides-cli whoami` reports unauthenticated or expired (`401`):
   - Do **not** guess credentials or ask the user for static tokens. Have the user sign in via Email OTP:

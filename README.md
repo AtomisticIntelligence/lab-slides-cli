@@ -1,65 +1,86 @@
-# Lab Slides CLI & Agent Skill (`slides.atomistics.ai`)
+**English** | **[简体中文](./README.zh-CN.md)**
 
-Lightweight pure-client CLI (`slides-cli`) and portable global AI Agent Skill (`lab-slides-publish`) for publishing self-contained HTML slides, experiment results, and videos to [`https://slides.atomistics.ai`](https://slides.atomistics.ai).
+# Lab Slides CLI (`slides-cli`) & Agent Skill
+
+Lightweight pure-client CLI (`slides-cli`) and portable global AI Agent Skill (`lab-slides-publish`) for publishing self-contained HTML slides, experiment summaries, and videos to [`https://slides.atomistics.ai`](https://slides.atomistics.ai).
 
 ---
 
-## 1. 一键安装 / One-Time Install (CLI + 全局 Agent Skill)
+## 1. One-Line Install (CLI + Global Agent Skill)
 
-需要本机已安装 `gh` / `git` 与 [`uv`](https://docs.astral.sh/uv/)（或 `pipx`）：
+Requires Python `>= 3.11` and [`uv`](https://docs.astral.sh/uv/) (or `pipx`):
 
 ```bash
-gh repo clone AtomisticIntelligence/lab-slides-cli /tmp/lab-slides-cli
+curl -fsSL https://raw.githubusercontent.com/AtomisticIntelligence/lab-slides-cli/main/install.sh | bash
+```
+
+Or install from a local clone:
+
+```bash
+git clone https://github.com/AtomisticIntelligence/lab-slides-cli.git /tmp/lab-slides-cli
 /tmp/lab-slides-cli/install.sh
 rm -rf /tmp/lab-slides-cli
 ```
 
-安装完成后会同步就绪：
-- 全局命令行工具 **`slides-cli`**
-- 跨工作区、跨对话自动触发的全局 Skill **`lab-slides-publish`**（自动写入 `~/.gemini/config/skills/`、`~/.claude/skills/`、`~/.agents/skills/`）
+This installs two things:
+- **`slides-cli`** — standalone client CLI (only depends on `beautifulsoup4`, `httpx`, `rich`, and `typer`)
+- **`lab-slides-publish`** — portable global AI Agent Skill installed into `~/.gemini/config/skills/`, `~/.claude/skills/`, and `~/.agents/skills/`
 
 ---
 
-## 2. 免 Token 登录 / Email-OTP Login (No Static Tokens)
+## 2. Tokenless Email-OTP Login
 
-不需要手动复制或保管任何永久密钥，直接用课题组登记邮箱（`@atomistics.ai` 或成员档案里的邮箱）完成短期签名会话登录（定期自动重验，毕业后自动失效）：
+Lab members never need to manage or store static API tokens. Sign in with your registered lab email (`@atomistics.ai` or member roster email) using a temporary signed session that expires periodically and revokes immediately upon `alumni` status:
 
 ```bash
-# 方式 A：像 Tailscale 一样弹出/打印网页授权链接（推荐）
+# Option A: Tailscale-style browser authorization link (recommended)
 slides-cli login
 
-# 方式 B：直接在终端输入邮箱与 6 位验证码（适合 SSH / 无桌面服务器）
+# Option B: Inline terminal Email OTP prompt (for SSH / headless machines)
 slides-cli login --otp
 
-# 查看当前身份与过期时间 / 退出登录
+# Check current session identity & expiry / sign out
 slides-cli whoami
 slides-cli logout
 ```
 
 ---
 
-## 3. 常用命令与三档可见性 / Commands & Three-Tier Visibility
+## 3. Three-Tier Visibility & Commands
 
-| 档位 / Tier | 访问权限 / Who Can Read | 命令 / Workflow |
-|---|---|---|
-| **`private`** | 本人 + PI + 可选指定的组内合作者（可加 `--no-pi` 设为纯个人） | `slides-cli publish ./slide.html --visibility private [--share alice,bob]` |
-| **`team`** | 全部在组成员（`slides.atomistics.ai/`） | 向 `AtomisticIntelligence/lab-slides` 提 PR；若含视频先跑 `slides-cli prepare <html_path> --scope team --transcode` |
-| **`public`** | 全网免登录展示（`slides.atomistics.ai/public/`） | 在 `lab-slides` 显式标 `"visibility": "public"` 并经审批合 PR（视频先跑 `--scope public`） |
+| Tier | Who can access | Workflow / Command |
+| :--- | :--- | :--- |
+| **`private`** | Owner + PI + optional collaborators (`--share`), or owner-only (`--no-pi`) | `slides-cli publish ./slide.html --visibility private [--share alice,bob]` |
+| **`team`** | All active lab members (`slides.atomistics.ai/`) | Open a PR in `AtomisticIntelligence/lab-slides` (prep media with `--scope team`) |
+| **`public`** | Public web showcase (`slides.atomistics.ai/public/`) | Open a PR in `AtomisticIntelligence/lab-slides` with `"visibility": "public"` |
 
-管理个人私密页：
+### Common CLI Commands
 
 ```bash
+# Publish incrementally to /me/<owner>/ (auto-inlines small images, uploads videos)
+slides-cli publish ./analysis.html --visibility private --share alice,bob --transcode
+
+# Manage existing private pages
 slides-cli private-list
-slides-cli private-share pages/2026-12-16-study.html --share "alice,bob"
-slides-cli private-delete pages/2026-12-16-study.html
+slides-cli private-share pages/2026-12-16-analysis.html --share "alice,carol"
+slides-cli private-delete pages/2026-12-16-analysis.html
+
+# Prepare local videos/images in an HTML file before opening a team/public PR
+slides-cli prepare path/to/report.html --scope team --transcode
 ```
 
 ---
 
-## 4. 跨目录 / 跨电脑让 AI Agent 直接使用
+## 4. Cross-Workspace AI Agent Usage
 
-装完后，在**任何项目目录、任何新开对话**中，直接把本地实验 HTML、Markdown 或图表交给你的 Agent 并说一句：
+Once installed, open a session in **any** project directory on your machine and ask your coding agent:
 
-> 「把这个 HTML 对齐实验室模板上传到 lab slides，private（可选：分享给 alice 和 bob / 设为 team / 设为 public）」
+> "Align this HTML with the lab template and upload it to lab slides as `private` (optionally: share with `alice` and `bob` / publish as `team` or `public`)."
 
-Agent 会自动加载全局 **`lab-slides-publish`** Skill，统一排版为黑白灰纸面 + `#816cff` 双语模板，自动处理图片与视频，并调用 `slides-cli` 完成发布。
+The global `lab-slides-publish` skill automatically enforces the lab's monochrome scientific-paper + exact logo-purple (`#816cff`) styling, `ZH | EN` bilingual toggle (`ail-lang`), self-contained CSP, and `slides-cli` publishing.
+
+---
+
+## License
+
+Released under the [MIT License](./LICENSE).
