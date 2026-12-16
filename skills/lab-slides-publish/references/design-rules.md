@@ -47,13 +47,14 @@ html[data-lang="zh"] .l-en { display: none !important; }
 ```
 
 - Wrap bilingual prose/headings in `<span class="l-zh">...</span><span class="l-en">...</span>`.
-- Initialize `data-lang` from `localStorage.getItem("ail-lang")` (default `"zh"` unless browser language is English or `?lang=en|zh` is present).
+- Initialize `data-lang` from `?lang=` > `.atomistics.ai` `ail_lang` cookie > `localStorage.getItem("ail-lang")` > default `"en"`, and write both `localStorage['ail-lang']` and the `ail_lang` cookie on toggle so language choice persists across subdomains.
 
 ---
 
 ## 3. Self-Contained Security & Metadata
 
-- **Zero external CDNs**: No external CSS, JS, Google Fonts, MathJax/KaTeX CDNs, or remote images. Use system sans (`-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif`) + `ui-monospace` and MathML/Unicode equations.
+- **Zero external CDNs or `<iframe>` embeds**: No external CSS, JS, Google Fonts, MathJax/KaTeX CDNs, `<iframe>` / external embeds, or remote images. Use system sans (`-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Noto Sans CJK SC", sans-serif`) + `ui-monospace` and MathML/Unicode equations. Replace live `<iframe>` previews with a static screenshot and a link.
+- **Lossless media separation**: Keep full original video/image quality (never downscale 4K video or compress images by default). `slides-cli prepare` / `slides-cli publish` automatically uploads original videos and large/base64-embedded media (`> 300 KiB`) via OSS presigned PUT to `/_media/<scope>/<sha256>.<ext>`.
 - **Metadata block in `<head>`**:
   ```html
   <script type="application/json" id="report-meta">

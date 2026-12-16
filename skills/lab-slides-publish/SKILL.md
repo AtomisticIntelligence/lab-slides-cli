@@ -57,15 +57,30 @@ Read [references/design-rules.md](./references/design-rules.md) and, when buildi
 Mandatory checks before publishing:
 1. **Strict Color Discipline**: Neutral white/gray/near-black paper (`#ffffff` / `#f7f8fa` / `#111827` / `#374151` / `#6b7280`) + **exact Logo Purple `#816cff`** (and accessible shades `#6b54f2`, `#5b45e6`, `#f4f2ff`) ONLY. No extra decorative accent hues unless strictly required to encode scientific data (multi-curve plots, heatmaps, error diffs).
 2. **Light paper by default**: No `@media (prefers-color-scheme: dark)` forced overrides; optional `data-theme="dark"` toggle supported via `localStorage['lab-portal-theme']`.
-3. **Bilingual ZH / EN (`ail-lang`)**: Unless the user explicitly requests monolingual output, support real-time `中 | EN` switching via `.l-zh` / `.l-en` spans synced to `localStorage['ail-lang']`.
-4. **Zero external dependencies**: No third-party CDNs, webfonts, or `<link rel="stylesheet">`. Keep equations in MathML/Unicode. Small images (`<= 300 KiB`) are automatically base64-inlined by `slides-cli`, and larger images/videos/PDFs are automatically uploaded to `/_media/<scope>/...` with CSP updated to v2 (`'self'` + `https://slides-media.atomistics.ai`).
+3. **Bilingual ZH / EN (`ail-lang`)**: Unless the user explicitly requests monolingual output, support real-time `中 | EN` switching via `.l-zh` / `.l-en` spans synced to `localStorage['ail-lang']` and `.atomistics.ai` `ail_lang` cookie (default `en`).
+4. **Zero external dependencies, no `<iframe>`, no Google Fonts**: Strip Google Fonts (`fonts.googleapis.com` / `fonts.gstatic.com`) and third-party CDNs. Use system fonts + MathML/Unicode equations. `lab-slides` (`team` / `public`) forbids `<iframe>` and external embeds — replace any live `<iframe>` portal/preview slide with a static screenshot plus a clickable link to the original site (confirm with the user if promoting to `public`).
 5. **Metadata**: Ensure `<script id="report-meta" type="application/json">` and clean `<title>` exist so `/me/` and portal cards render rich title, date, tags, and summary.
+
+---
+
+## Media, Video & Embedded Base64 Rules (Lossless by Default)
+
+1. **NEVER compress, downscale, or re-encode videos or images by default**:
+   - Do **not** run `ffmpeg` to downscale (e.g. 4K -> 1080p) or reduce bitrate, do **not** compress images, and do **not** pass `--transcode` by default.
+   - `slides-cli` automatically splits and uploads original media via presigned PUT directly to Aliyun OSS (bypassing the 32 MB gateway body limit; verified with 300+ MB 4K MP4s, Range 206 streaming, and SHA-256 deduplication).
+   - Only use `--transcode` if the raw video codec/container fails to play in browsers (e.g. `.mov` / HEVC / `yuv444p`) **and** the user explicitly agrees.
+2. **How HTML media & already-inlined base64 (`data:`) are handled**:
+   - `slides-cli publish` and `slides-cli prepare` (`v0.3.0+`) scan `<video>`, `<source>`, and `<img>` (`src` plus `<video poster>`) for **both** local file paths **and** already-inlined base64 `data:` URIs:
+     - Small images (`<= 300 KiB`) stay inlined as base64.
+     - **ALL videos** (regardless of size, whether local file or `data:video/...;base64,...`) and **all large images/posters (`> 300 KiB`)** are uploaded **losslessly** to `/_media/<scope>/<sha256>.<ext>` and rewritten in HTML along with the v2 CSP (`'self' https://slides-media.atomistics.ai data:`).
+   - **Fallback for JS/CSS-embedded base64 (or older CLI)**: if base64 media is embedded inside inline `<script>` JS objects/strings, `<button data-*>`, or CSS `url(...)` (outside HTML `src`/`poster` attributes), extract the exact raw bytes losslessly to local `assets/` files (zero re-encoding/resizing), point HTML `<video>`/`<img>` tags at those local files, or upload via `slides-cli upload-media <file> --scope <scope>` and reference the returned `/_media/<scope>/<sha256>.<ext>` URL.
+   - Remove duplicate `data:video/...;base64,...` copies when both a local file and a base64 fallback copy exist.
 
 ---
 
 ## Step 4A: Publish `private` (Incremental, Live Immediately at `/me/`)
 
-Do **NOT** clone `lab-slides` or open a GitHub PR for `private` pages. Run `slides-cli publish` on the aligned HTML file:
+Do **NOT** clone `lab-slides` or open a GitHub PR for `private` pages. Keep the original video/image quality untouched and run `slides-cli publish`:
 
 ```bash
 slides-cli publish /path/to/aligned-slide.html \
@@ -74,13 +89,15 @@ slides-cli publish /path/to/aligned-slide.html \
   --date "YYYY-MM-DD" \
   --title "Title / 中文标题" \
   --tags "tag1,tag2" \
-  --transcode \
   --json
 ```
 
 - **Collaborator sharing**: append `--share "alice,bob"` (member slugs or emails).
 - **Hide from PI (owner + explicit collaborators only)**: append `--no-pi`.
 - **Update existing page in place** (preserves existing `--share` list unless `--share` is passed, and creates a new revision snapshot with full browser Diff): pass the same `--path "pages/YYYY-MM-DD-<topic-slug>.html"` (or same `--slug` + `--date`).
+- **Private review -> Public core subset**: when the user asks to review a full deck (e.g. core + backup slides + speaker notes) in `private` first before publishing a `public` core-only version:
+  1. Publish the complete deck first via `slides-cli publish --visibility private` (`/me/<owner>/...`).
+  2. Later, when promoting to `public`, generate the `public` HTML cleanly from the local source (stripping backup slides, speaker notes, Notes buttons/hotkeys, internal metadata, and any `<iframe>`), and run `slides-cli prepare ... --scope public` so all public assets live under `/_media/public/<sha256>.<ext>` (**never** reference `/_media/me/<owner>/...` in a `public` page).
 - Manage sharing or deletion anytime via the web UI at `https://slides.atomistics.ai/me/` or via:
   - `slides-cli private-list`
   - `slides-cli private-share <rel_path> --share "alice,carol"`
@@ -102,11 +119,11 @@ Report both the direct page URL (`https://slides.atomistics.ai/me/<owner>/...`) 
    ```
 2. Check out a new feature branch (`git switch -c page/<slug>/YYYY-MM-DD-<topic>` or `report/<slug>/YYYY-MM-DD`).
 3. Write the aligned HTML to `members/<slug>/pages/YYYY/YYYY-MM-DD-<topic>.html` (or `reports/YYYY/YYYY-MM-DD.html`), setting `"visibility": "team"` or `"public"` in `<script id="report-meta">`.
-4. If the HTML references local videos or large images:
+4. If the HTML references local videos/large images (or has large/video base64 URIs):
    ```bash
-   slides-cli prepare "members/<slug>/pages/YYYY/YYYY-MM-DD-<topic>.html" --scope team --transcode
+   slides-cli prepare "members/<slug>/pages/YYYY/YYYY-MM-DD-<topic>.html" --scope team
    ```
-   (Use `--scope public` ONLY when `"visibility": "public"`.)
+   (Use `--scope public` ONLY when `"visibility": "public"`. Never pass `--transcode` unless explicitly needed for unsupported video codecs and confirmed by the user.)
 5. Validate, commit only `<slug>`'s own file(s), push the feature branch, and create the PR:
    ```bash
    cd "$REPO_DIR" && npm run check

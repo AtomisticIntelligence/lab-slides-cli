@@ -51,23 +51,25 @@ slides-cli logout
 | 档位 | 访问权限 | 使用方式 |
 |---|---|---|
 | **`private`** | 本人 + PI（导师）+ 可选指定的合作者（`--share`），可加 `--no-pi` 设为仅自己 | `slides-cli publish ./slide.html --visibility private [--share alice,bob]` |
-| **`team`** | 全部在组成员（`slides.atomistics.ai/`） | 向 `AtomisticIntelligence/lab-slides` 提 PR（含视频先跑 `--scope team`） |
-| **`public`** | 全网免登录展示（`slides.atomistics.ai/public/`） | 在 `lab-slides` 标 `"visibility": "public"` 并经审批合 PR |
+| **`team`** | 全部在组成员（`slides.atomistics.ai/team/`） | 向 `AtomisticIntelligence/lab-slides` 提 PR（含视频先跑 `--scope team`） |
+| **`public`** | 全网免登录展示（`slides.atomistics.ai/`） | 在 `lab-slides` 标 `"visibility": "public"` 并经审批合 PR |
 
 ### 常用命令
 
 ```bash
-# 单页增量发布到 /me/<owner>/（自动内联小图、转码上传视频）
-slides-cli publish ./analysis.html --visibility private --share alice,bob --transcode
+# 单页增量发布到 /me/<owner>/（默认原画质直传 OSS，自动拆分视频与大图/大 base64）
+slides-cli publish ./analysis.html --visibility private --share alice,bob
 
 # 管理已发布的私密页
 slides-cli private-list
 slides-cli private-share pages/2026-12-16-analysis.html --share "alice,carol"
 slides-cli private-delete pages/2026-12-16-analysis.html
 
-# 提交 team/public PR 前预处理 HTML 中的本地大图或视频
-slides-cli prepare path/to/report.html --scope team --transcode
+# 提交 team/public PR 前无损预处理 HTML 中的本地媒体或内嵌大 base64 媒体
+slides-cli prepare path/to/report.html --scope team
 ```
+
+> **说明**：视频和大图默认**无损原文件直传**（不压缩、不降分辨率）。仅当原始编码（如 `.mov`/HEVC）在浏览器无法播放时，再显式加 `--transcode`。
 
 ---
 

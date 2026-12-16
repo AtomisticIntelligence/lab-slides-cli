@@ -51,23 +51,25 @@ slides-cli logout
 | Tier | Who can access | Workflow / Command |
 | :--- | :--- | :--- |
 | **`private`** | Owner + PI + optional collaborators (`--share`), or owner-only (`--no-pi`) | `slides-cli publish ./slide.html --visibility private [--share alice,bob]` |
-| **`team`** | All active lab members (`slides.atomistics.ai/`) | Open a PR in `AtomisticIntelligence/lab-slides` (prep media with `--scope team`) |
-| **`public`** | Public web showcase (`slides.atomistics.ai/public/`) | Open a PR in `AtomisticIntelligence/lab-slides` with `"visibility": "public"` |
+| **`team`** | All active lab members (`slides.atomistics.ai/team/`) | Open a PR in `AtomisticIntelligence/lab-slides` (prep media with `--scope team`) |
+| **`public`** | Public web showcase (`slides.atomistics.ai/`) | Open a PR in `AtomisticIntelligence/lab-slides` with `"visibility": "public"` |
 
 ### Common CLI Commands
 
 ```bash
-# Publish incrementally to /me/<owner>/ (auto-inlines small images, uploads videos)
-slides-cli publish ./analysis.html --visibility private --share alice,bob --transcode
+# Publish incrementally to /me/<owner>/ (keeps original video/image quality; auto-offloads large/video assets)
+slides-cli publish ./analysis.html --visibility private --share alice,bob
 
 # Manage existing private pages
 slides-cli private-list
 slides-cli private-share pages/2026-12-16-analysis.html --share "alice,carol"
 slides-cli private-delete pages/2026-12-16-analysis.html
 
-# Prepare local videos/images in an HTML file before opening a team/public PR
-slides-cli prepare path/to/report.html --scope team --transcode
+# Prepare local or base64-embedded videos/images cleanly before opening a team/public PR (lossless by default)
+slides-cli prepare path/to/report.html --scope team
 ```
+
+> **Note:** Original videos and large images are uploaded **losslessly** by default (no compression or downscaling). Only pass `--transcode` explicitly if an incompatible codec (e.g. `.mov`/HEVC) fails browser playback.
 
 ---
 

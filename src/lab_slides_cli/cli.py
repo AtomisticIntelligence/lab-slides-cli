@@ -69,6 +69,22 @@ IMAGE_MIME = {
     ".avif": "image/avif",
     ".svg": "image/svg+xml",
 }
+MIME_TO_EXT = {
+    "video/mp4": ".mp4",
+    "video/webm": ".webm",
+    "video/quicktime": ".mov",
+    "image/png": ".png",
+    "image/jpeg": ".jpg",
+    "image/jpg": ".jpg",
+    "image/webp": ".webp",
+    "image/gif": ".gif",
+    "image/avif": ".avif",
+    "image/svg+xml": ".svg",
+}
+DATA_URI_RE = re.compile(
+    r"^data:([a-z0-9.+-]+/[a-z0-9.+-]+)(?:;[a-z0-9.=+-]+)*;base64,(.+)$",
+    re.I | re.S,
+)
 MEDIA_V2_CSP = (
     "default-src 'none'; img-src 'self' https://slides-media.atomistics.ai data:; "
     "style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
@@ -265,7 +281,7 @@ def upload_media_file(
                         pdata["upload_url"],
                         content=fh,
                         headers=put_headers,
-                        timeout=300.0,
+                        timeout=httpx.Timeout(connect=30.0, read=120.0, write=600.0, pool=30.0),
                     )
                 if put_resp.status_code >= 400:
                     raise RuntimeError(f"Direct upload failed ({put_resp.status_code}): {put_resp.text}")
@@ -338,55 +354,103 @@ def prepare_html_document(
     uploaded: list[dict[str, Any]] = []
     embedded: list[str] = []
     cache: dict[Path, str] = {}
+    data_cache: dict[tuple[str, str], str] = {}
 
     own_client = client is None
     http_client = client or httpx.Client(timeout=120.0)
     try:
-        def resolve_asset(attr_val: str, *, force_upload: bool) -> str:
-            rel_str = unquote(attr_val.split("?", 1)[0].split("#", 1)[0])
-            asset_path = (base_dir / rel_str).resolve()
-            if not asset_path.is_file():
-                raise FileNotFoundError(f"Referenced local asset not found: {attr_val} (resolved {asset_path})")
-            if asset_path in cache:
-                return cache[asset_path]
+        with tempfile.TemporaryDirectory(prefix="slides-embedded-") as embed_tmp:
+            embed_dir = Path(embed_tmp)
 
-            ext = asset_path.suffix.lower()
-            size_bytes = asset_path.stat().st_size
-            if not force_upload and ext in IMAGE_MIME and size_bytes <= embed_kb * 1024:
-                b64 = base64.b64encode(asset_path.read_bytes()).decode("ascii")
-                data_uri = f"data:{IMAGE_MIME[ext]};base64,{b64}"
-                cache[asset_path] = data_uri
-                embedded.append(str(asset_path))
-                return data_uri
+            def resolve_asset(attr_val: str, *, force_upload: bool) -> str:
+                rel_str = unquote(attr_val.split("?", 1)[0].split("#", 1)[0])
+                asset_path = (base_dir / rel_str).resolve()
+                if not asset_path.is_file():
+                    raise FileNotFoundError(f"Referenced local asset not found: {attr_val} (resolved {asset_path})")
+                if asset_path in cache:
+                    return cache[asset_path]
 
-            res = upload_media_file(
-                http_client,
-                base_url=base_url,
-                token=token,
-                scope=norm_scope,
-                file_path=asset_path,
-                transcode=transcode,
-            )
-            cache[asset_path] = res["url"]
-            uploaded.append(res)
-            return res["url"]
+                ext = asset_path.suffix.lower()
+                size_bytes = asset_path.stat().st_size
+                if not force_upload and ext in IMAGE_MIME and size_bytes <= embed_kb * 1024:
+                    b64 = base64.b64encode(asset_path.read_bytes()).decode("ascii")
+                    data_uri = f"data:{IMAGE_MIME[ext]};base64,{b64}"
+                    cache[asset_path] = data_uri
+                    embedded.append(str(asset_path))
+                    return data_uri
 
-        for tag in soup.find_all(["video", "source", "img"]):
-            src = tag.get("src")
-            if _is_local_ref(src):
-                is_vid = tag.name in ("video", "source") or Path(src).suffix.lower() in VIDEO_EXTS
-                tag["src"] = resolve_asset(src, force_upload=is_vid)
-            if tag.name == "video" and _is_local_ref(tag.get("poster")):
-                tag["poster"] = resolve_asset(tag["poster"], force_upload=False)
+                res = upload_media_file(
+                    http_client,
+                    base_url=base_url,
+                    token=token,
+                    scope=norm_scope,
+                    file_path=asset_path,
+                    transcode=transcode,
+                )
+                cache[asset_path] = res["url"]
+                uploaded.append(res)
+                return res["url"]
 
-        # Ensure CSP allows 'self' media/images when /_media/ references are present
-        if uploaded:
-            csp_meta = soup.find("meta", attrs={"http-equiv": re.compile(r"^Content-Security-Policy$", re.I)})
-            if csp_meta is not None:
-                csp_meta["content"] = MEDIA_V2_CSP
+            def resolve_data_uri(attr_val: str, *, force_upload: bool) -> str:
+                trimmed = attr_val.strip()
+                match = DATA_URI_RE.match(trimmed)
+                if not match:
+                    return attr_val
+                mime = match.group(1).lower()
+                ext = MIME_TO_EXT.get(mime)
+                if not ext:
+                    return attr_val
+                try:
+                    raw = base64.b64decode(re.sub(r"\s+", "", match.group(2)), validate=True)
+                except Exception:
+                    return attr_val
 
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        output_path.write_text(str(soup), encoding="utf-8")
+                if not force_upload and ext in IMAGE_MIME and len(raw) <= embed_kb * 1024:
+                    return attr_val
+
+                digest = hashlib.sha256(raw).hexdigest()
+                cache_key = (digest, ext)
+                if cache_key in data_cache:
+                    return data_cache[cache_key]
+
+                tmp_file = embed_dir / f"embedded-{digest[:12]}{ext}"
+                tmp_file.write_bytes(raw)
+                res = upload_media_file(
+                    http_client,
+                    base_url=base_url,
+                    token=token,
+                    scope=norm_scope,
+                    file_path=tmp_file,
+                    transcode=transcode,
+                )
+                res["source"] = f"data:{mime};base64"
+                data_cache[cache_key] = res["url"]
+                uploaded.append(res)
+                return res["url"]
+
+            for tag in soup.find_all(["video", "source", "img"]):
+                src = tag.get("src")
+                if _is_local_ref(src):
+                    is_vid = tag.name in ("video", "source") or Path(src).suffix.lower() in VIDEO_EXTS
+                    tag["src"] = resolve_asset(src, force_upload=is_vid)
+                elif isinstance(src, str) and src.strip().lower().startswith("data:"):
+                    is_vid = tag.name in ("video", "source") or src.strip().lower().startswith("data:video/")
+                    tag["src"] = resolve_data_uri(src, force_upload=is_vid)
+
+                poster = tag.get("poster") if tag.name == "video" else None
+                if _is_local_ref(poster):
+                    tag["poster"] = resolve_asset(poster, force_upload=False)
+                elif isinstance(poster, str) and poster.strip().lower().startswith("data:"):
+                    tag["poster"] = resolve_data_uri(poster, force_upload=False)
+
+            # Ensure CSP allows 'self' media/images when /_media/ references are present
+            if uploaded:
+                csp_meta = soup.find("meta", attrs={"http-equiv": re.compile(r"^Content-Security-Policy$", re.I)})
+                if csp_meta is not None:
+                    csp_meta["content"] = MEDIA_V2_CSP
+
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text(str(soup), encoding="utf-8")
     finally:
         if own_client:
             http_client.close()
