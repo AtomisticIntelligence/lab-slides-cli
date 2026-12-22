@@ -97,7 +97,7 @@ slides-cli publish /path/to/aligned-slide.html \
 - **Update existing page in place** (preserves existing `--share` list unless `--share` is passed, and creates a new revision snapshot with full browser Diff): pass the same `--path "pages/YYYY-MM-DD-<topic-slug>.html"` (or same `--slug` + `--date`).
 - **Private review -> Public core subset**: when the user asks to review a full deck (e.g. core + backup slides + speaker notes) in `private` first before publishing a `public` core-only version:
   1. Publish the complete deck first via `slides-cli publish --visibility private` (`/me/<owner>/...`).
-  2. Later, when promoting to `public`, generate the `public` HTML cleanly from the local source (stripping backup slides, speaker notes, Notes buttons/hotkeys, and internal metadata — sandboxed `https://` `<iframe>` demos with `referrerpolicy="no-referrer"` can be kept if the target site allows framing, alongside a fallback "Open in new tab" link), and run `slides-cli prepare ... --scope public` so all public assets live under `/_media/public/<sha256>.<ext>` (**never** reference `/_media/me/<owner>/...` in a `public` page).
+  2. Later, when promoting to `public` (or from `team` -> `public`), generate the clean `public` HTML (stripping backup slides, speaker notes, Notes buttons/hotkeys, and internal metadata — sandboxed `https://` `<iframe>` demos with `referrerpolicy="no-referrer"` can be kept if the target site allows framing, alongside a fallback "Open in new tab" link), and run `slides-cli prepare <public.html> --scope public`. `slides-cli prepare` (`v0.3.2+`) automatically performs **lossless, zero-upload server-side OSS copy** for `/_media/team/...` and `/_media/me/<owner>/...` assets still referenced in the cleaned HTML (so stripped backup-slide assets are never copied), rewrites URLs to `/_media/public/<sha256>.<ext>`, and upgrades the CSP (**never** reference `/_media/team/...` or `/_media/me/<owner>/...` in a `public` page).
 - Manage sharing or deletion anytime via the web UI at `https://slides.atomistics.ai/me/` or via:
   - `slides-cli private-list`
   - `slides-cli private-share <rel_path> --share "alice,carol"`
@@ -119,11 +119,11 @@ Report both the direct page URL (`https://slides.atomistics.ai/me/<owner>/...`) 
    ```
 2. Check out a new feature branch (`git switch -c page/<slug>/YYYY-MM-DD-<topic>` or `report/<slug>/YYYY-MM-DD`).
 3. Write the aligned HTML to `members/<slug>/pages/YYYY/YYYY-MM-DD-<topic>.html` (or `reports/YYYY/YYYY-MM-DD.html`), setting `"visibility": "team"` or `"public"` in `<script id="report-meta">`.
-4. If the HTML references local videos/large images (or has large/video base64 URIs):
+4. If the HTML references local videos/large images, has large/video base64 URIs, or promotes cross-scope `/_media/team/...` or `/_media/me/<owner>/...` links (copied server-side in OSS with zero re-upload):
    ```bash
    slides-cli prepare "members/<slug>/pages/YYYY/YYYY-MM-DD-<topic>.html" --scope team
    ```
-   (Use `--scope public` ONLY when `"visibility": "public"`. Never pass `--transcode` unless explicitly needed for unsupported video codecs and confirmed by the user.)
+   (Use `--scope public` ONLY when `"visibility": "public"`. Only media actually referenced in the cleaned HTML is copied. Never pass `--transcode` unless explicitly needed for unsupported video codecs and confirmed by the user.)
 5. Validate, commit only `<slug>`'s own file(s), push the feature branch, and create the PR:
    ```bash
    cd "$REPO_DIR" && npm run check

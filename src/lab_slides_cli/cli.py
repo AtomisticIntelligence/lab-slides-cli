@@ -85,6 +85,9 @@ DATA_URI_RE = re.compile(
     r"^data:([a-z0-9.+-]+/[a-z0-9.+-]+)(?:;[a-z0-9.=+-]+)*;base64,(.+)$",
     re.I | re.S,
 )
+GATEWAY_MEDIA_URL_RE = re.compile(
+    r"^/_media/(team|public|me/[a-z0-9][a-z0-9-]{0,38})/([0-9a-f]{64}\.(?:mp4|webm|mov|webp|png|jpe?g|gif|avif|svg|pdf))$"
+)
 MEDIA_V2_CSP = (
     "default-src 'none'; img-src 'self' https://slides-media.atomistics.ai data:; "
     "style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
@@ -338,6 +341,46 @@ def upload_media_file(
             upload_src.unlink(missing_ok=True)
 
 
+def copy_media_items(
+    client: httpx.Client,
+    *,
+    base_url: str,
+    token: str,
+    target_scope: str,
+    items: list[tuple[str, str]],
+    batch_size: int = 100,
+) -> list[dict[str, Any]]:
+    norm_scope, _, _ = parse_media_scope(target_scope)
+    if not items:
+        return []
+    unique_items: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for src_scope, filename in items:
+        key = (src_scope, filename)
+        if key not in seen:
+            seen.add(key)
+            unique_items.append(key)
+
+    copied_results: list[dict[str, Any]] = []
+    for idx in range(0, len(unique_items), batch_size):
+        chunk = unique_items[idx : idx + batch_size]
+        resp = client.post(
+            f"{base_url}/_api/media/{norm_scope}/copy",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "items": [
+                    {"source_scope": src_scope, "filename": filename}
+                    for src_scope, filename in chunk
+                ]
+            },
+        )
+        if resp.status_code >= 400:
+            _raise_http_error(resp, f"Media copy ({norm_scope})")
+        data = resp.json()
+        copied_results.extend(data.get("items", []))
+    return copied_results
+
+
 def _is_local_ref(ref: str | None) -> bool:
     if not ref:
         return False
@@ -365,6 +408,8 @@ def prepare_html_document(
 
     uploaded: list[dict[str, Any]] = []
     embedded: list[str] = []
+    copied: list[dict[str, Any]] = []
+    cross_scope_refs: list[tuple[Any, str, str, str]] = []
     cache: dict[Path, str] = {}
     data_cache: dict[tuple[str, str], str] = {}
 
@@ -440,6 +485,16 @@ def prepare_html_document(
                 uploaded.append(res)
                 return res["url"]
 
+            def record_cross_scope_ref(tag: Any, attr_name: str, attr_val: str | None) -> None:
+                if not isinstance(attr_val, str):
+                    return
+                match = GATEWAY_MEDIA_URL_RE.match(attr_val.strip())
+                if not match:
+                    return
+                src_scope, filename = match.group(1), match.group(2)
+                if src_scope != norm_scope:
+                    cross_scope_refs.append((tag, attr_name, src_scope, filename))
+
             for tag in soup.find_all(["video", "source", "img"]):
                 src = tag.get("src")
                 if _is_local_ref(src):
@@ -448,12 +503,34 @@ def prepare_html_document(
                 elif isinstance(src, str) and src.strip().lower().startswith("data:"):
                     is_vid = tag.name in ("video", "source") or src.strip().lower().startswith("data:video/")
                     tag["src"] = resolve_data_uri(src, force_upload=is_vid)
+                else:
+                    record_cross_scope_ref(tag, "src", src)
 
                 poster = tag.get("poster") if tag.name == "video" else None
                 if _is_local_ref(poster):
                     tag["poster"] = resolve_asset(poster, force_upload=False)
                 elif isinstance(poster, str) and poster.strip().lower().startswith("data:"):
                     tag["poster"] = resolve_data_uri(poster, force_upload=False)
+                elif poster is not None:
+                    record_cross_scope_ref(tag, "poster", poster)
+
+            for tag in soup.find_all("a"):
+                record_cross_scope_ref(tag, "href", tag.get("href"))
+
+            if cross_scope_refs:
+                copied = copy_media_items(
+                    http_client,
+                    base_url=base_url,
+                    token=token,
+                    target_scope=norm_scope,
+                    items=[(src_scope, filename) for _, _, src_scope, filename in cross_scope_refs],
+                )
+                url_map = {
+                    (item["source_scope"], item["filename"]): item["url"]
+                    for item in copied
+                }
+                for tag, attr_name, src_scope, filename in cross_scope_refs:
+                    tag[attr_name] = url_map.get((src_scope, filename), f"/_media/{norm_scope}/{filename}")
 
             has_https_iframe = False
             for tag in soup.find_all("iframe"):
@@ -474,13 +551,13 @@ def prepare_html_document(
                     tag["loading"] = "lazy"
 
             # Ensure CSP matches media (/_media/) and/or sandboxed https:// iframe needs
-            uses_media = bool(uploaded) or "/_media/" in str(soup)
-            if uploaded or has_https_iframe:
+            uses_media = bool(uploaded) or bool(copied) or "/_media/" in str(soup)
+            if uploaded or copied or has_https_iframe:
                 csp_meta = soup.find("meta", attrs={"http-equiv": re.compile(r"^Content-Security-Policy$", re.I)})
                 if csp_meta is not None:
                     if uses_media and has_https_iframe:
                         csp_meta["content"] = MEDIA_V2_IFRAME_CSP
-                    elif uploaded:
+                    elif uploaded or copied:
                         csp_meta["content"] = MEDIA_V2_CSP
                     elif has_https_iframe:
                         csp_meta["content"] = REPORT_IFRAME_CSP
@@ -497,6 +574,7 @@ def prepare_html_document(
         "scope": norm_scope,
         "uploaded": uploaded,
         "embedded": embedded,
+        "copied": copied,
     }
 
 
@@ -631,6 +709,7 @@ def publish_private_html(
         res["prepared"] = {
             "uploaded": len(prep_res["uploaded"]),
             "embedded": len(prep_res["embedded"]),
+            "copied": len(prep_res["copied"]),
         }
         res["fullUrl"] = f"{base_url.rstrip('/')}{res['url']}"
         res["hubUrl"] = f"{base_url.rstrip('/')}/me/"
@@ -965,7 +1044,8 @@ def prepare_cmd(
     else:
         typer.echo(
             f"Prepared {res['output']} (scope={res['scope']}, "
-            f"uploaded={len(res['uploaded'])}, embedded={len(res['embedded'])})"
+            f"uploaded={len(res['uploaded'])}, embedded={len(res['embedded'])}, "
+            f"copied={len(res['copied'])})"
         )
 
 

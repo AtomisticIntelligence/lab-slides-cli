@@ -166,7 +166,7 @@ def test_prepare_and_publish_private_html(tmp_path: Path, monkeypatch):
         )
 
     assert res["fullUrl"] == "https://slides.atomistics.ai/me/alice/pages/2026-12-16-demo.html"
-    assert res["prepared"] == {"uploaded": 1, "embedded": 1}
+    assert res["prepared"] == {"uploaded": 1, "embedded": 1, "copied": 0}
     sent = captured["publish_payload"]
     assert isinstance(sent, dict)
     assert sent["share"] == ["bob"]
@@ -320,3 +320,88 @@ def test_prepare_hardens_https_iframe_and_updates_csp(tmp_path: Path):
         client=httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(404))),
     )
     assert cli.MEDIA_V2_IFRAME_CSP in html_out_media.read_text(encoding="utf-8")
+
+
+def test_prepare_copies_cross_scope_media_server_side(tmp_path: Path):
+    img_sha = "1" * 64
+    vid_sha = "2" * 64
+    poster_sha = "3" * 64
+    pdf_sha = "4" * 64
+    pub_sha = "5" * 64
+
+    html_in = tmp_path / "promote.html"
+    html_out = tmp_path / "promote.out.html"
+    html_in.write_text(
+        f"""<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; media-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>Promote Test</title>
+</head>
+<body>
+  <img src="/_media/team/{img_sha}.png" alt="a">
+  <img src="/_media/team/{img_sha}.png" alt="a-dup">
+  <img src="/_media/public/{pub_sha}.png" alt="already-public">
+  <video controls poster="/_media/me/alice/{poster_sha}.png" src="/_media/team/{vid_sha}.mp4"></video>
+  <a href="/_media/team/{pdf_sha}.pdf">Paper</a>
+</body>
+</html>""",
+        encoding="utf-8",
+    )
+
+    copy_calls: list[dict[str, object]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/_api/media/public/copy":
+            body = json.loads(request.content)
+            copy_calls.append(body)
+            items = []
+            for entry in body["items"]:
+                fn = entry["filename"]
+                items.append(
+                    {
+                        "source_scope": entry["source_scope"],
+                        "scope": "public",
+                        "sha256": fn.split(".", 1)[0],
+                        "filename": fn,
+                        "bytes": 123,
+                        "mime": "application/octet-stream",
+                        "url": f"/_media/public/{fn}",
+                        "deduplicated": False,
+                    }
+                )
+            return httpx.Response(200, json={"scope": "public", "copied": len(items), "deduplicated": 0, "items": items})
+        return httpx.Response(404)
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        res = cli.prepare_html_document(
+            input_path=html_in,
+            output_path=html_out,
+            scope="public",
+            base_url="https://slides.atomistics.ai",
+            token="sess_alice",
+            client=client,
+        )
+
+    assert len(copy_calls) == 1
+    assert copy_calls[0] == {
+        "items": [
+            {"source_scope": "team", "filename": f"{img_sha}.png"},
+            {"source_scope": "team", "filename": f"{vid_sha}.mp4"},
+            {"source_scope": "me/alice", "filename": f"{poster_sha}.png"},
+            {"source_scope": "team", "filename": f"{pdf_sha}.pdf"},
+        ]
+    }
+    assert len(res["uploaded"]) == 0
+    assert len(res["copied"]) == 4
+
+    out = html_out.read_text(encoding="utf-8")
+    assert "/_media/team/" not in out
+    assert "/_media/me/" not in out
+    assert f'src="/_media/public/{img_sha}.png"' in out
+    assert f'src="/_media/public/{pub_sha}.png"' in out
+    assert f'poster="/_media/public/{poster_sha}.png"' in out
+    assert f'src="/_media/public/{vid_sha}.mp4"' in out
+    assert f'href="/_media/public/{pdf_sha}.pdf"' in out
+    assert cli.MEDIA_V2_CSP in out
