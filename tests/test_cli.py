@@ -283,6 +283,8 @@ def test_prepare_hardens_https_iframe_and_updates_csp(tmp_path: Path):
 <body>
   <iframe src="https://atomistics.ai/StudyGuide/" sandbox="allow-scripts allow-top-navigation allow-same-origin"></iframe>
   <iframe src="https://slides.atomistics.ai/"></iframe>
+  <iframe src="https://www.youtube-nocookie.com/embed/oiyZ52RS5oo" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+  <iframe src="https://example.com/unsafe" referrerpolicy="unsafe-url"></iframe>
 </body>
 </html>""",
         encoding="utf-8",
@@ -301,6 +303,8 @@ def test_prepare_hardens_https_iframe_and_updates_csp(tmp_path: Path):
     assert cli.REPORT_IFRAME_CSP in out
     assert "allow-top-navigation" not in out
     assert 'referrerpolicy="no-referrer"' in out
+    assert 'referrerpolicy="strict-origin-when-cross-origin"' in out
+    assert 'referrerpolicy="unsafe-url"' not in out
     assert 'loading="lazy"' in out
     assert cli.DEFAULT_IFRAME_SANDBOX in out
 

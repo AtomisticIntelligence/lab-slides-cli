@@ -545,7 +545,10 @@ def prepare_html_document(
                     tokens = raw_sandbox if isinstance(raw_sandbox, list) else str(raw_sandbox).split()
                     filtered = [t for t in tokens if not t.lower().startswith("allow-top-navigation")]
                     tag["sandbox"] = " ".join(filtered) if filtered else DEFAULT_IFRAME_SANDBOX
-                if str(tag.get("referrerpolicy") or "").strip().lower() != "no-referrer":
+                if str(tag.get("referrerpolicy") or "").strip().lower() not in (
+                    "no-referrer",
+                    "strict-origin-when-cross-origin",
+                ):
                     tag["referrerpolicy"] = "no-referrer"
                 if not tag.get("loading"):
                     tag["loading"] = "lazy"

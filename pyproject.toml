@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "lab-slides-cli"
-version = "0.3.2"
+version = "0.3.3"
 description = "Lightweight client CLI (slides-cli) and AI Agent Skill for slides.atomistics.ai"
 readme = "README.md"
 requires-python = ">=3.11"
